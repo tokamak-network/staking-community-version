@@ -60,6 +60,7 @@ import { ActionSection } from "./components/ActionSection";
 import { boxStyle } from "@/style/boxStyle";
 import useClaim from "@/hooks/staking/useClaim";
 import { useStakeWTON } from "@/hooks/staking/useStakeWTON";
+import { useCommissionRate } from "@/hooks/staking/useCommissionRate";
 
 const useOperatorData = () => {
 	const { refreshOperator } = useCallOperators();
@@ -137,14 +138,12 @@ export default function OperatorPage() {
 		}
 	}, [candidateAddress, operatorsList, txPending]);
 
-	const {
-		expectedSeig,
-		lastSeigBlock,
-		commissionRate: commissionRates,
-	} = useExpectedSeigs(
+	const { expectedSeig, lastSeigBlock } = useExpectedSeigs(
 		candidateAddress as `0x${string}`,
 		currentOperator?.totalStaked || "0",
 	);
+
+	const commission = useCommissionRate(candidateAddress);
 
 	const { layer2Reward } = useLayer2RewardInfo({
 		candidateAddress: candidateAddress as `0x${string}`,
@@ -388,8 +387,14 @@ export default function OperatorPage() {
 				/>
 				<HeadInfo
 					title="Commission rate"
-					value={formatUnits((commissionRates ?? 0).toString(), 25) + " %"}
-					label=""
+					value={
+						commission.percent !== undefined ? `${commission.percent} %` : "—"
+					}
+					label={
+						commission.scheduled
+							? `Changes to ${commission.scheduled.percent} % from block ${commission.scheduled.block.toString()}`
+							: ""
+					}
 				/>
 			</div>
 
