@@ -8,7 +8,7 @@ import { usePublicClient, useAccount, useChainId } from "wagmi";
 import { TONStakingProvider } from "@tokamak-ecosystem/staking-sdk-react-kit";
 import { Header } from "@/components/header";
 import Modals from "./Modal";
-import { getRpcUrl } from "@/constant/contracts";
+import { useHealthyRpcUrl } from "@/hooks/general/useHealthyRpcUrl";
 import { useRecoilState } from "recoil";
 import { networkModalStatus, installMetaMaskModalStatus } from "@/recoil/modal/atom";
 import { SUPPORTED_CHAIN_IDS } from "@/constant";
@@ -86,7 +86,7 @@ export default function Entry({ children }: { children: React.ReactNode }) {
 	const publicClient = usePublicClient();
 
 	const chainId = useChainId();
-	const rpcUrl = getRpcUrl(chainId);
+	const rpcUrl = useHealthyRpcUrl(chainId);
 
 	return (
 		<QueryClientProvider client={queryClient}>

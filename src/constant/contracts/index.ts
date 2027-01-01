@@ -2,7 +2,12 @@
 //https://www.notion.so/onther/Phase1-deploy-contract-interface-b48f4c779c7043df971ddc3dac783ec8
 
 import { REACT_APP_MODE } from "../index";
-import { PUBLIC_MAINNET_RPC, PUBLIC_SEPOLIA_RPC } from "@/constant";
+import {
+	MAINNET_RPC_URLS,
+	PUBLIC_MAINNET_RPC,
+	PUBLIC_SEPOLIA_RPC,
+	SEPOLIA_RPC_URLS,
+} from "@/constant";
 
 type CONTRACT_ADDRESSES_TYPE = {
 	TON_ADDRESS:
@@ -81,5 +86,11 @@ export function getContractAddress(chainId: number): CONTRACT_ADDRESSES_TYPE {
 export function getRpcUrl(chainId: number): string {
 	if (chainId === 1) return PUBLIC_MAINNET_RPC;
 	if (chainId === 11155111) return PUBLIC_SEPOLIA_RPC;
+	throw new Error("Unsupported network");
+}
+
+export function getRpcUrls(chainId: number): string[] {
+	if (chainId === 1) return MAINNET_RPC_URLS;
+	if (chainId === 11155111) return SEPOLIA_RPC_URLS;
 	throw new Error("Unsupported network");
 }

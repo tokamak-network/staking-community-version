@@ -311,6 +311,56 @@ docker-compose --version
 
 The app will be available at `http://localhost:3000`. -->
 
+## Build as a Static Site (Cloudflare Pages or any static host)
+
+`npm run build` produces a fully static site. No Node.js server is needed.
+
+| Item | Value |
+|---|---|
+| Install command | `npm ci` (use `package-lock.json`; `pnpm-lock.yaml` is outdated) |
+| Build command | `npx next build` (same as `npm run build`) |
+| Output folder | `out/` |
+| Node.js | 20 or newer (`.node-version` pins 22) |
+
+**Cloudflare Pages settings**
+
+- Framework preset: *Next.js (Static HTML Export)*, build command `npx next build`, build output directory `out`.
+- To make sure npm and `package-lock.json` are used, set the build variable `SKIP_DEPENDENCY_INSTALL=1` and use the build command `npm ci && npx next build`.
+- Set the public variables below under *Settings → Variables and Secrets* **before** building; they are baked into the files at build time.
+
+**Operator pages (`/0x…`)**
+
+Every operator page is served by one pre-rendered shell page (`out/_.html`). The page reads the operator address from the URL, so operators added on-chain later work without a rebuild. `public/_redirects` (copied to `out/_redirects`) tells Cloudflare Pages to serve that shell for every `/0x…` path:
+
+```
+/0x* /_ 200
+```
+
+On another static host, add the same rewrite (every `/0x…` path → `/_.html`, status 200).
+
+**Vercel**
+
+Vercel sets `VERCEL=1` while building. In that case `next.config.js` keeps the previous server build so the existing Vercel deployment behaves as before. Remove that switch when Vercel is no longer used.
+
+**Public environment variables**
+
+All of these end up in the browser bundle. None of them is a secret, and none is required.
+
+| Name | Purpose | Default |
+|---|---|---|
+| `NEXT_PUBLIC_APP_MODE` | `PRODUCTION` (mainnet first) or `DEVELOPMENT` (Sepolia first) | `PRODUCTION` |
+| `NEXT_PUBLIC_DEFAULT_CHAIN_ID` | Chain used before a wallet is connected (`1` or `11155111`) | `1` |
+| `NEXT_PUBLIC_ETHEREUM_RPC` | Primary mainnet RPC URL. A provider key here is visible to everyone, so restrict it to your domain | keyless public endpoint |
+| `NEXT_PUBLIC_ETHEREUM_RPC_FALLBACKS` | Extra mainnet RPC URLs, comma separated | — |
+| `NEXT_PUBLIC_SEPOLIA_RPC` | Primary Sepolia RPC URL | keyless public endpoint |
+| `NEXT_PUBLIC_SEPOLIA_RPC_FALLBACKS` | Extra Sepolia RPC URLs, comma separated | — |
+
+If the primary RPC fails or rate-limits, the app automatically tries the fallbacks and then the built-in keyless public endpoints (see `src/constant/index.ts`).
+
+**Calldata check**
+
+`scripts/calldata-check/` compares the transactions two builds ask the wallet to sign (Stake, Unstake, Withdraw, Restake, Update seigniorage) using a mock wallet. Nothing is signed or sent. See `scripts/calldata-check/README.md`.
+
 ## 🔧 Troubleshooting
 
 ### Common Installation Issues
