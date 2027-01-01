@@ -1,0 +1,4 @@
+# Cloudflare Pages: every operator page (/0x<address>) is served by the single
+# pre-rendered operator shell. The page reads the address from the URL, so
+# operators added on-chain later work without a rebuild.
+/0x* /_ 200
