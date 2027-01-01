@@ -62,6 +62,8 @@ const { values: opt } = parseArgs({
 		"staker-op": { type: "string" },
 		pending: { type: "string" }, // account with pending withdrawal requests on --pending-op (Restake, Withdraw)
 		"pending-op": { type: "string" },
+		"switch-op": { type: "string" }, // operator to switch to with the operator selector (stake WTON after switching)
+		"switch-op-name": { type: "string" }, // its name as shown in the selector
 		"skip-sepolia": { type: "boolean", default: false },
 		"network-only": { type: "boolean", default: false }, // only run the network separation check on --after
 	},
@@ -169,6 +171,39 @@ async function runScenarios(base) {
 		}
 		await ctx.close();
 	}
+	// Order swapped: type the amount first, then change the token.
+	{
+		const { ctx, page } = await openPage(base, opt.holder);
+		await page.goto(`${base}/${opt.operator}`);
+		await waitDetail(page);
+		await fillAmount(page, "2.25");
+		await page.getByText("WTON", { exact: true }).first().click();
+		await sleep(1500);
+		out.stakeAmountThenWTON = await pressMain(page);
+		await sleep(1500);
+		await fillAmount(page, "1.5");
+		await page.getByText("TON", { exact: true }).first().click();
+		await sleep(1500);
+		out.stakeAmountThenTON = await pressMain(page);
+		await ctx.close();
+	}
+	// Switch operator with the in-page operator selector, then stake WTON.
+	if (opt["switch-op"]) {
+		const { ctx, page } = await openPage(base, opt.holder);
+		await page.goto(`${base}/${opt.operator}`);
+		await waitDetail(page);
+		await page.getByText("WTON", { exact: true }).first().click();
+		await fillAmount(page, "2.25");
+		await page.locator('img[src*="list-arrow"]').first().click();
+		await sleep(1500);
+		await page.locator(`text=/${opt["switch-op-name"]}/`).last().click();
+		await page.waitForURL(new RegExp(opt["switch-op"], "i"), { timeout: 20000 }).catch(() => {});
+		await waitDetail(page);
+		await page.getByText("WTON", { exact: true }).first().click();
+		await fillAmount(page, "2.25");
+		out.stakeWTONAfterSwitch = await pressMain(page);
+		await ctx.close();
+	}
 	if (opt.staker && opt["staker-op"]) {
 		const { ctx, page } = await openPage(base, opt.staker);
 		await page.goto(`${base}/${opt["staker-op"]}`);
@@ -203,6 +238,27 @@ async function runScenarios(base) {
 			out[`withdraw${token}`] = await pressMain(page);
 			await ctx.close();
 		}
+		// Order swapped: press Withdraw first, then pick the token. For TON,
+		// pick WTON before Withdraw so the TON click is a real change.
+		for (const token of ["TON", "WTON"]) {
+			const { ctx, page } = await openPage(base, opt.pending, { fakeBlock: Number(await client.getBlockNumber()) + 200000 });
+			await page.goto(`${base}/${opt["pending-op"]}`);
+			await waitDetail(page);
+			if (token === "TON") {
+				await page.getByText("WTON", { exact: true }).first().click();
+				await sleep(700);
+			}
+			await action(page, "Withdraw");
+			const body = await page.innerText("body");
+			if (/Sequencer seigniorage/.test(body)) {
+				await page.getByText("Ethereum", { exact: true }).last().click();
+				await sleep(800);
+			}
+			await page.getByText(token, { exact: true }).first().click();
+			await sleep(1500);
+			out[`withdrawThen${token}`] = await pressMain(page);
+			await ctx.close();
+		}
 	}
 	return out;
 }
@@ -224,6 +280,14 @@ async function expected() {
 			data: encodeFunctionData({ abi: CANDIDATE_ABI, functionName: "updateSeigniorage" }),
 		},
 	};
+	e.stakeAmountThenWTON = e.stakeWTON;
+	e.stakeAmountThenTON = e.stakeTON;
+	if (opt["switch-op"]) {
+		e.stakeWTONAfterSwitch = {
+			to: MAINNET.WTON,
+			data: encodeFunctionData({ abi: WTON_ABI, functionName: "approveAndCall", args: [MAINNET.DepositManager, parseUnits("2.25", 27), word(opt["switch-op"])] }),
+		};
+	}
 	if (opt.staker && opt["staker-op"]) {
 		e.unstake = {
 			to: MAINNET.DepositManager,
@@ -236,6 +300,8 @@ async function expected() {
 		// With the fake block height every pending request is withdrawable.
 		e.withdrawTON = { to: MAINNET.DepositManager, data: encodeFunctionData({ abi: DM_ABI, functionName: "processRequests", args: [opt["pending-op"], n, true] }) };
 		e.withdrawWTON = { to: MAINNET.DepositManager, data: encodeFunctionData({ abi: DM_ABI, functionName: "processRequests", args: [opt["pending-op"], n, false] }) };
+		e.withdrawThenTON = e.withdrawTON;
+		e.withdrawThenWTON = e.withdrawWTON;
 	}
 	return e;
 }
@@ -247,12 +313,21 @@ const beforeRes = opt["network-only"] ? {} : await runScenarios(opt.before);
 const afterRes = opt["network-only"] ? {} : await runScenarios(opt.after);
 const exp = opt["network-only"] ? {} : await expected();
 
+// Scenarios that press buttons in a different order. Older builds used stale
+// values here, so only the "after" build is required to match the encoding.
+const ORDER_SCENARIOS = new Set(["stakeAmountThenWTON", "stakeAmountThenTON", "stakeWTONAfterSwitch", "withdrawThenTON", "withdrawThenWTON"]);
 if (!opt["network-only"]) console.log("\n## calldata");
 for (const key of Object.keys(exp)) {
 	const b = beforeRes[key];
 	const a = afterRes[key];
 	if (!a?.tx || !b?.tx) { fail(`${key}: no transaction captured (before=${JSON.stringify(b)}, after=${JSON.stringify(a)})`); continue; }
 	const same = JSON.stringify(norm(a.tx)) === JSON.stringify(norm(b.tx));
+	if (ORDER_SCENARIOS.has(key)) {
+		const bOk = JSON.stringify(norm(b.tx)) === JSON.stringify(norm({ ...exp[key], value: 0 }));
+		console.log(`  info ${key}: before ${bOk ? "matched the selection" : "did NOT match the selection"} (to ${b.tx.to}, data ${b.tx.data.slice(0, 10)}…${b.tx.data.slice(-8)})`);
+		if (JSON.stringify(norm(a.tx)) === JSON.stringify(norm({ ...exp[key], value: 0 }))) ok(`${key}: matches independent encoding`); else fail(`${key}: differs from expected ${JSON.stringify(exp[key])}\n    got ${JSON.stringify(a.tx)}`);
+		continue;
+	}
 	const matches = JSON.stringify(norm(a.tx)) === JSON.stringify(norm({ ...exp[key], value: 0 }));
 	if (same) ok(`${key}: before == after  (to ${a.tx.to}, data ${a.tx.data.slice(0, 10)}…)`); else fail(`${key}: before/after differ\n    before ${JSON.stringify(b.tx)}\n    after  ${JSON.stringify(a.tx)}`);
 	if (matches) ok(`${key}: matches independent encoding`); else fail(`${key}: differs from expected ${JSON.stringify(exp[key])}\n    got ${JSON.stringify(a.tx)}`);

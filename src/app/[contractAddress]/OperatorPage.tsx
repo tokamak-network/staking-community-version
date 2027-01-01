@@ -213,6 +213,26 @@ export default function OperatorPage() {
 		}
 	}, [activeAction, currentOperator?.isL2]);
 
+	const getData = useCallback(() => {
+		if (candidateAddress)
+			return marshalString(
+				[DepositManager_ADDRESS, candidateAddress]
+					.map(unmarshalString)
+					.map((str) => padLeft(str, 64))
+					.join(""),
+			);
+	}, [DepositManager_ADDRESS, candidateAddress]);
+
+	const getDataForWton = useCallback(() => {
+		if (candidateAddress)
+			return marshalString(
+				[candidateAddress]
+					.map(unmarshalString)
+					.map((str) => padLeft(str, 64))
+					.join(""),
+			);
+	}, [candidateAddress]);
+
 	const onClick = useCallback(async () => {
 		const amount = floatParser(value);
 		let tx;
@@ -280,11 +300,24 @@ export default function OperatorPage() {
 		}
 	}, [
 		activeAction,
+		activeToken,
+		candidateAddress,
 		withdrawableLength,
+		pendingRequests,
 		value,
 		withdrawTarget,
 		currentOperator?.isL2,
 		currentOperator?.yourStaked,
+		WTON_ADDRESS,
+		DepositManager_ADDRESS,
+		getData,
+		getDataForWton,
+		stakeTON,
+		stakeWTON,
+		unstake,
+		withdraw,
+		withdrawL2,
+		restake,
 	]);
 
 	const formatUnits = useCallback((amount: string, unit: number) => {
@@ -293,26 +326,6 @@ export default function OperatorPage() {
 		} catch (e) {
 			return "0";
 		}
-	}, []);
-
-	const getData = useCallback(() => {
-		if (candidateAddress)
-			return marshalString(
-				[DepositManager_ADDRESS, candidateAddress]
-					.map(unmarshalString)
-					.map((str) => padLeft(str, 64))
-					.join(""),
-			);
-	}, [DepositManager_ADDRESS, candidateAddress]);
-
-	const getDataForWton = useCallback(() => {
-		if (candidateAddress)
-			return marshalString(
-				[candidateAddress]
-					.map(unmarshalString)
-					.map((str) => padLeft(str, 64))
-					.join(""),
-			);
 	}, []);
 
 	const isL2 = currentOperator?.isL2 || false;
